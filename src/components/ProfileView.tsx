@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -20,8 +20,8 @@ import {
   LogOut,
   Palette,
   Smile,
-  Share2,
   Download,
+  Share2,
   ChevronRight
 } from 'lucide-react';
 import { db } from '../firebase';
@@ -37,25 +37,38 @@ interface Props {
   onLogout: () => void;
 }
 
-const QR_BG_THEMES = [
-  { bg: '#0E0E14', glow: '#2E1065' },
-  { bg: '#111827', glow: '#374151' },
-  { bg: '#2E1065', glow: '#6D28D9' },
-  { bg: '#4C1D95', glow: '#9333EA' },
-  { bg: '#5B21B6', glow: '#C084FC' },
-  { bg: '#1E3A8A', glow: '#3B82F6' },
-  { bg: '#0C4A6E', glow: '#38BDF8' },
-  { bg: '#134E4A', glow: '#14B8A6' },
-  { bg: '#14532D', glow: '#22C55E' },
-  { bg: '#713F12', glow: '#EAB308' },
-  { bg: '#7C2D12', glow: '#F97316' },
-  { bg: '#7F1D1D', glow: '#EF4444' },
-  { bg: '#831843', glow: '#EC4899' },
-  { bg: '#374151', glow: '#6B7280' },
-  { bg: '#475569', glow: '#94A3B8' }
+const QR_THEMES: [string, string][] = [
+  ['#2A2A33', '#000000'], ['#A855F7', '#2E1065'], ['#7C3AED', '#0B0620'], ['#C084FC', '#6D28D9'], ['#818CF8', '#312E81'],
+  ['#60A5FA', '#1E3A8A'], ['#22D3EE', '#155E75'], ['#2DD4BF', '#134E4A'], ['#4ADE80', '#14532D'], ['#FACC15', '#854D0E'],
+  ['#FB923C', '#9A3412'], ['#F87171', '#7F1D1D'], ['#F472B6', '#831843'], ['#E879F9', '#701A75'], ['#CBD5E1', '#475569']
 ];
 
 const QR_EMOJIS = ['😎', '🔥', '❤️', '👑', '⚡', '💜', '🚀', '🎉', '💎', '✨', '🦋', '🌟'];
+
+const EMOJI_SPOTS = Array.from({ length: 36 }, (_, i) => ({
+  x: ((i % 4) * 25 + 4 + ((i * 37) % 17)) % 94,
+  y: (Math.floor(i / 4) * 11 + ((i * 53) % 9)) % 97,
+  size: 14 + ((i * 29) % 20),
+  dur: 5 + ((i * 7) % 6),
+  delay: -((i * 13) % 9)
+}));
+
+const CSS = `
+@keyframes lvSlide{from{opacity:0;transform:translate3d(28px,0,0)}}
+@keyframes lvPop{0%{transform:scale(.9)}55%{transform:scale(1.04)}80%{transform:scale(.99)}100%{transform:scale(1)}}
+@keyframes lvSheet{from{transform:translate3d(0,100%,0)}}
+@keyframes lvZoom{from{opacity:0;transform:scale(.6)}}
+@keyframes lvDrift{0%,100%{transform:translate3d(0,0,0) rotate(-14deg)}50%{transform:translate3d(8px,-18px,0) rotate(16deg)}}
+.lv-slide{animation:lvSlide .28s cubic-bezier(.2,.8,.2,1) backwards}
+.lv-pop{animation:lvPop .45s cubic-bezier(.3,.7,.4,1)}
+.lv-sheet{animation:lvSheet .34s cubic-bezier(.2,.9,.25,1) backwards}
+.lv-zoom{animation:lvZoom .32s cubic-bezier(.2,.9,.25,1.1) backwards}
+.lv-drift{animation:lvDrift ease-in-out infinite;will-change:transform}
+button:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){.lv-drift{animation:none}}
+`;
+
+const SAFE = 'pt-[calc(env(safe-area-inset-top,0px)+14px)]';
 
 export const ProfileView: React.FC<Props> = ({
   user,
@@ -79,137 +92,18 @@ export const ProfileView: React.FC<Props> = ({
 
   // QR Customizer
   const [qrMode, setQrMode] = useState<'none' | 'emoji' | 'color'>('none');
-  const [themeIdx, setThemeIdx] = useState(3);
+  const [theme, setTheme] = useState(1);
   const [qrEmoji, setQrEmoji] = useState('😎');
-  const [burstKey, setBurstKey] = useState(0);
-  const qrSvgRef = useRef<HTMLDivElement>(null);
-
-  const activeTheme = QR_BG_THEMES[themeIdx] || QR_BG_THEMES[0];
-
-  // Scattered organic emoji positions for floating animated background
-  const emojiNodes = useMemo(
-    () =>
-      Array.from({ length: 28 }).map((_, i) => ({
-        id: i,
-        left: `${(i * 19 + (i % 3) * 11) % 94}%`,
-        top: `${(i * 13 + (i % 4) * 9) % 94}%`,
-        size: 20 + (i % 4) * 8,
-        rot: ((i * 37) % 50) - 25,
-        dur: 3.5 + (i % 5) * 0.7,
-        delay: (i % 6) * 0.35,
-        opacity: 0.28 + (i % 3) * 0.14
-      })),
-    []
-  );
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 2000);
+    setTimeout(() => setToast(''), 1800);
   };
 
   const copyLink = () => {
     navigator.clipboard?.writeText(`https://linvogram.app/@${user.username}`);
     notify('Link copied to clipboard');
     setShowMenu(false);
-  };
-
-  const shareQr = async () => {
-    const link = `https://linvogram.app/@${user.username}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${user.name} on Linvogram`,
-          text: `Chat with @${user.username} on Linvogram!`,
-          url: link
-        });
-        return;
-      } catch {
-        // fallback copy
-      }
-    }
-    copyLink();
-  };
-
-  const downloadQrImage = () => {
-    const svgEl = qrSvgRef.current?.querySelector('svg');
-    if (!svgEl) {
-      notify('QR not ready');
-      return;
-    }
-    try {
-      const serializer = new XMLSerializer();
-      const svgStr = serializer.serializeToString(svgEl);
-      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 720;
-        canvas.height = 900;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        // Background gradient
-        const grad = ctx.createRadialGradient(360, 420, 40, 360, 450, 560);
-        grad.addColorStop(0, activeTheme.glow);
-        grad.addColorStop(1, activeTheme.bg);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 720, 900);
-
-        // Scattered emojis
-        ctx.font = '38px sans-serif';
-        ctx.globalAlpha = 0.32;
-        emojiNodes.slice(0, 18).forEach((n, idx) => {
-          const x = (idx % 4) * 185 + (idx % 2) * 30 + 30;
-          const y = Math.floor(idx / 4) * 190 + 60;
-          ctx.fillText(qrEmoji, x, y);
-        });
-        ctx.globalAlpha = 1;
-
-        // White rounded card
-        const cardX = 110;
-        const cardY = 175;
-        const cardW = 500;
-        const cardH = 550;
-        const r = 44;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(cardX + r, cardY);
-        ctx.arcTo(cardX + cardW, cardY, cardX + cardW, cardY + cardH, r);
-        ctx.arcTo(cardX + cardW, cardY + cardH, cardX, cardY + cardH, r);
-        ctx.arcTo(cardX, cardY + cardH, cardX, cardY, r);
-        ctx.arcTo(cardX, cardY, cardX + cardW, cardY, r);
-        ctx.closePath();
-        ctx.fill();
-
-        // Draw QR inside card
-        ctx.drawImage(img, 165, 225, 390, 390);
-
-        // Username label
-        ctx.fillStyle = '#09090F';
-        ctx.font = 'bold 34px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`@${(user.username || 'user').toUpperCase()}`, 360, 675);
-
-        // Footer brand
-        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-        ctx.font = '600 22px sans-serif';
-        ctx.fillText('linvogram.app', 360, 815);
-
-        const pngUrl = canvas.toDataURL('image/png');
-        const a = document.createElement('a');
-        a.href = pngUrl;
-        a.download = `linvogram-${user.username || 'qr'}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        notify('QR saved as PNG!');
-      };
-      img.src = url;
-    } catch {
-      notify('Could not export QR');
-    }
   };
 
   const saveAccount = async () => {
@@ -226,8 +120,8 @@ export const ProfileView: React.FC<Props> = ({
 
   const saveUsername = async () => {
     const clean = usernameInput.toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (clean.length < 5) {
-      notify('Minimum 5 characters required');
+    if (nameError) {
+      notify(nameError);
       return;
     }
     await updateDoc(doc(db, 'users', user.uid), { username: clean });
@@ -246,183 +140,177 @@ export const ProfileView: React.FC<Props> = ({
     notify('Profile color updated');
   };
 
-  // ===================== ANIMATED QR SHARE SCREEN =====================
+  const toastEl = toast && (
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#23232B] text-white text-xs px-4 py-2 rounded-full flex items-center gap-1.5 shadow-xl z-[60]">
+      <Check size={14} className="text-emerald-400" /> {toast}
+    </div>
+  );
+
+  const link = `https://linvogram.app/@${user.username}`;
+  const photo: string | undefined = (user as any).photoURL;
+  const initials = (user.name || 'L').slice(0, 2).toUpperCase();
+  const cleanName = usernameInput.toLowerCase();
+  const nameError = !/^[a-z0-9_]*$/.test(cleanName)
+    ? 'Only a-z, 0-9 and underscores are allowed.'
+    : cleanName.length < 5 ? 'Minimum 5 characters required.' : '';
+
+  const shareLink = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Linvogram', url: link });
+      else copyLink();
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') copyLink();
+    }
+  };
+
+  const downloadQr = async () => {
+    const svg = document.getElementById('lv-qr');
+    if (!svg) return;
+    const load = (src: string) =>
+      new Promise<HTMLImageElement>((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = src;
+      });
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const c = canvas.getContext('2d');
+      if (!c) return;
+      const g = c.createRadialGradient(540, 700, 0, 540, 700, 1400);
+      g.addColorStop(0, QR_THEMES[theme][0]);
+      g.addColorStop(1, QR_THEMES[theme][1]);
+      c.fillStyle = g;
+      c.fillRect(0, 0, 1080, 1920);
+      c.globalAlpha = 0.4;
+      EMOJI_SPOTS.forEach((p) => {
+        c.font = `${p.size * 2.8}px sans-serif`;
+        c.fillText(qrEmoji, p.x * 10.8, p.y * 19.2 + 70);
+      });
+      c.globalAlpha = 1;
+      c.fillStyle = '#fff';
+      c.beginPath();
+      // arcTo works on older Android WebViews
+      c.moveTo(190, 480);
+      c.arcTo(930, 480, 930, 1360, 64);
+      c.arcTo(930, 1360, 150, 1360, 64);
+      c.arcTo(150, 1360, 150, 480, 64);
+      c.arcTo(150, 480, 930, 480, 64);
+      c.fill();
+      const clone = svg.cloneNode(true) as SVGElement;
+      clone.querySelectorAll('image').forEach((n) => n.remove());
+      clone.setAttribute('width', '620');
+      clone.setAttribute('height', '620');
+      const xml = new XMLSerializer().serializeToString(clone);
+      c.drawImage(await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`), 230, 550);
+      const logo = await load('/logo.jpg');
+      c.drawImage(logo, 475, 795, 130, 130);
+      c.fillStyle = '#09090F';
+      c.textAlign = 'center';
+      c.font = 'bold 56px sans-serif';
+      c.fillText(`@${(user.username || 'user').toUpperCase()}`, 540, 1250);
+      c.fillStyle = '#6B7280';
+      c.font = '34px sans-serif';
+      c.fillText(`linvogram.app/@${user.username}`, 540, 1310);
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `linvogram-${user.username || 'user'}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      notify('QR image downloaded');
+    } catch {
+      notify('Download failed');
+    }
+  };
+
+  // ===================== QR SHARE SCREEN =====================
   if (screen === 'qr') {
+    const round = 'w-11 h-11 rounded-full bg-black/40 backdrop-blur flex items-center justify-center text-white';
     return (
       <div
-        className="fixed inset-0 z-50 flex flex-col items-center justify-between p-5 overflow-hidden transition-all duration-500"
-        style={{
-          background: `radial-gradient(circle at 50% 42%, ${activeTheme.glow} 0%, ${activeTheme.bg} 78%)`
-        }}
+        key="qr"
+        className="lv-zoom fixed inset-0 z-50 flex flex-col items-center justify-between p-4 overflow-hidden"
+        style={{ background: `radial-gradient(circle at 50% 38%, ${QR_THEMES[theme][0]}, ${QR_THEMES[theme][1]} 85%)` }}
       >
-        {/* Local keyframes for smooth Telegram-like floating emojis + card pop */}
-        <style>{`
-          @keyframes lvFloatEmoji {
-            0%, 100% { transform: translateY(0px) rotate(var(--r)) scale(1); }
-            50% { transform: translateY(-14px) rotate(calc(var(--r) + 12deg)) scale(1.12); }
-          }
-          @keyframes lvCardPop {
-            0% { transform: scale(0.92); opacity: 0.7; }
-            60% { transform: scale(1.03); opacity: 1; }
-            100% { transform: scale(1); opacity: 1; }
-          }
-          @keyframes lvSlideUp {
-            from { transform: translateY(18px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-          }
-        `}</style>
-
-        {/* Animated Floating Emoji Wallpaper */}
-        <div key={burstKey} className="absolute inset-0 pointer-events-none overflow-hidden">
-          {emojiNodes.map((n) => (
+        <style>{CSS}</style>
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-40">
+          {EMOJI_SPOTS.map((p, i) => (
             <span
-              key={n.id}
-              className="absolute select-none will-change-transform"
-              style={
-                {
-                  left: n.left,
-                  top: n.top,
-                  fontSize: `${n.size}px`,
-                  opacity: n.opacity,
-                  '--r': `${n.rot}deg`,
-                  animation: `lvFloatEmoji ${n.dur}s ease-in-out ${n.delay}s infinite`
-                } as React.CSSProperties
-              }
+              key={i}
+              className="lv-drift absolute"
+              style={{ left: `${p.x}%`, top: `${p.y}%`, fontSize: p.size, animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s` }}
             >
               {qrEmoji}
             </span>
           ))}
         </div>
 
-        {/* Top Bar */}
-        <div className="w-full flex items-center justify-between relative z-10 pt-3">
-          <button
-            onClick={() => setScreen('main')}
-            className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition"
-          >
+        <div className={`w-full flex justify-between relative z-10 ${SAFE}`}>
+          <button onClick={() => { setQrMode('none'); setScreen('main'); }} className={round} aria-label="Close">
             <X size={20} />
           </button>
-          <button
-            onClick={copyLink}
-            className="px-4 py-2 rounded-full bg-black/35 backdrop-blur-md text-white text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition"
-          >
-            <QrCode size={14} /> Copy Link
+          <button onClick={copyLink} className={round} aria-label="Copy link">
+            <Copy size={18} />
           </button>
         </div>
 
-        {/* Center White QR Card with pop animation + center logo */}
-        <div
-          key={`card-${burstKey}`}
-          ref={qrSvgRef}
-          className="relative z-10 bg-white rounded-[32px] p-6 shadow-2xl flex flex-col items-center"
-          style={{ animation: 'lvCardPop 0.35s cubic-bezier(0.22, 1, 0.36, 1)' }}
-        >
+        <div key={`${theme}${qrEmoji}`} className="lv-pop relative z-10 bg-white rounded-[28px] p-6 shadow-2xl flex flex-col items-center">
           <QRCodeSVG
-            value={`https://linvogram.app/@${user.username}`}
-            size={220}
-            fgColor="#09090F"
+            id="lv-qr"
+            value={link}
+            size={qrMode === 'none' ? 220 : 170}
             level="H"
-            imageSettings={{
-              src: '/logo.jpg',
-              height: 44,
-              width: 44,
-              excavate: true
-            }}
+            fgColor="#09090F"
+            imageSettings={{ src: '/logo.jpg', width: qrMode === 'none' ? 46 : 36, height: qrMode === 'none' ? 46 : 36, excavate: true }}
           />
-          <div className="mt-4 text-black font-extrabold tracking-wide text-lg">
-            @{(user.username || 'user').toUpperCase()}
-          </div>
-          <div className="text-[11px] text-gray-500 mt-0.5">linvogram.app/@{user.username}</div>
+          <div className="mt-4 text-black font-extrabold text-lg">@{(user.username || 'user').toUpperCase()}</div>
+          <div className="text-gray-500 text-xs">linvogram.app/@{user.username}</div>
         </div>
 
-        {/* Bottom Customizer Toolbar */}
-        <div className="w-full max-w-sm relative z-10 space-y-3 pb-2">
-          {qrMode === 'emoji' && (
-            <div
-              className="bg-[#18181D]/95 backdrop-blur-xl rounded-2xl p-3 grid grid-cols-6 gap-2 border border-white/10 shadow-2xl"
-              style={{ animation: 'lvSlideUp 0.22s ease-out' }}
-            >
-              {QR_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  onClick={() => {
-                    setQrEmoji(em);
-                    setBurstKey((k) => k + 1);
-                  }}
-                  className={`text-2xl py-1.5 rounded-xl active:scale-125 transition ${
-                    qrEmoji === em ? 'bg-[#7C3AED]/45 scale-110' : ''
-                  }`}
-                >
-                  {em}
-                </button>
-              ))}
+        <div className="w-full max-w-sm relative z-10 space-y-3 pb-[env(safe-area-inset-bottom,0px)]">
+          {qrMode !== 'none' && (
+            <div key={qrMode} className="lv-sheet bg-[#18181D]/95 backdrop-blur rounded-3xl p-3 border border-white/10">
+              <div className={`grid gap-2.5 justify-items-center ${qrMode === 'emoji' ? 'grid-cols-6' : 'grid-cols-5'}`}>
+                {qrMode === 'emoji'
+                  ? QR_EMOJIS.map((em) => (
+                      <button key={em} onClick={() => setQrEmoji(em)} className={`text-2xl w-11 h-11 rounded-full ${qrEmoji === em ? 'bg-[#7C3AED]/50' : ''}`}>
+                        {em}
+                      </button>
+                    ))
+                  : QR_THEMES.map(([a, b], i) => (
+                      <button
+                        key={a}
+                        aria-label={`Theme ${i + 1}`}
+                        onClick={() => setTheme(i)}
+                        className={`w-11 h-11 rounded-full border-2 ${theme === i ? 'border-white' : 'border-transparent'}`}
+                        style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}
+                      />
+                    ))}
+              </div>
             </div>
           )}
 
-          {qrMode === 'color' && (
-            <div
-              className="bg-[#18181D]/95 backdrop-blur-xl rounded-2xl p-3 grid grid-cols-5 gap-3 border border-white/10 justify-items-center shadow-2xl"
-              style={{ animation: 'lvSlideUp 0.22s ease-out' }}
-            >
-              {QR_BG_THEMES.map((th, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    setThemeIdx(i);
-                    setBurstKey((k) => k + 1);
-                  }}
-                  className={`w-10 h-10 rounded-full border-2 active:scale-90 transition ${
-                    themeIdx === i ? 'border-white scale-110 shadow-lg' : 'border-white/10'
-                  }`}
-                  style={{
-                    background: `radial-gradient(circle at 30% 30%, ${th.glow}, ${th.bg})`
-                  }}
-                />
-              ))}
+          <div className="flex items-center justify-between">
+            <button onClick={shareLink} className={round} aria-label="Share">
+              <Share2 size={20} />
+            </button>
+            <div className="bg-black/45 backdrop-blur-lg rounded-full px-3 py-1.5 flex gap-4 border border-white/10">
+              <button onClick={() => setQrMode(qrMode === 'color' ? 'none' : 'color')} className={`p-2 rounded-full text-white ${qrMode === 'color' ? 'bg-white/20' : ''}`} aria-label="Colors">
+                <Palette size={20} />
+              </button>
+              <button onClick={() => setQrMode(qrMode === 'emoji' ? 'none' : 'emoji')} className={`p-2 rounded-full text-white ${qrMode === 'emoji' ? 'bg-white/20' : ''}`} aria-label="Emoji">
+                <Smile size={20} />
+              </button>
             </div>
-          )}
-
-          <div className="bg-black/45 backdrop-blur-xl rounded-full px-4 py-2 flex items-center justify-around border border-white/10 shadow-2xl">
-            <button
-              onClick={() => setQrMode(qrMode === 'color' ? 'none' : 'color')}
-              className={`p-2.5 rounded-full active:scale-90 transition ${
-                qrMode === 'color' ? 'bg-white/25' : ''
-              }`}
-              title="Background Color"
-            >
-              <Palette size={20} className="text-white" />
-            </button>
-            <button
-              onClick={() => setQrMode(qrMode === 'emoji' ? 'none' : 'emoji')}
-              className={`p-2.5 rounded-full active:scale-90 transition ${
-                qrMode === 'emoji' ? 'bg-white/25' : ''
-              }`}
-              title="Emoji Pattern"
-            >
-              <Smile size={20} className="text-white" />
-            </button>
-            <button
-              onClick={shareQr}
-              className="p-2.5 rounded-full active:scale-90 transition"
-              title="Share"
-            >
-              <Share2 size={20} className="text-white" />
-            </button>
-            <button
-              onClick={downloadQrImage}
-              className="p-2.5 rounded-full bg-white/15 active:scale-90 transition"
-              title="Download QR PNG"
-            >
-              <Download size={20} className="text-white" />
+            <button onClick={downloadQr} className={round} aria-label="Download PNG">
+              <Download size={20} />
             </button>
           </div>
         </div>
-
-        {toast && (
-          <div className="fixed top-20 left-1/2 -translate-x-1/2 bg-[#23232B] text-white text-xs px-4 py-2 rounded-full flex items-center gap-1.5 shadow-xl z-50">
-            <Check size={14} className="text-emerald-400" /> {toast}
-          </div>
-        )}
+        {toastEl}
       </div>
     );
   }
@@ -430,25 +318,28 @@ export const ProfileView: React.FC<Props> = ({
   // ===================== FULL PHOTO VIEWER =====================
   if (screen === 'photo') {
     return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col">
-        <div className="px-4 pt-6 pb-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setScreen('main')} className="p-2 rounded-full hover:bg-white/10 active:scale-90 transition">
-              <ArrowLeft size={21} />
-            </button>
-            <div>
-              <div className="font-semibold text-base">{user.name}</div>
-              <div className="text-xs text-[#8E8E98]">Profile Photo</div>
-            </div>
+      <div key="photo" className="fixed inset-0 z-50 bg-black flex flex-col overflow-y-auto">
+        <style>{CSS}</style>
+        <div
+          className="lv-zoom origin-top relative w-full aspect-square shrink-0 flex items-center justify-center text-8xl font-bold text-white bg-cover bg-center"
+          style={{ backgroundColor: profileColor, backgroundImage: photo ? `url(${photo})` : undefined }}
+        >
+          {!photo && initials}
+          <button onClick={() => setScreen('main')} className={`absolute left-3 top-0 ${SAFE}`} aria-label="Back">
+            <span className="block p-2 rounded-full bg-black/40"><ArrowLeft size={21} /></span>
+          </button>
+          <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <div className="text-xl font-bold">{user.name}</div>
+            <div className="text-xs text-white/70">online</div>
           </div>
         </div>
-        <div className="flex-1 flex items-center justify-center p-6">
-          <div
-            className="w-72 h-72 rounded-3xl flex items-center justify-center text-7xl font-bold text-white shadow-2xl"
-            style={{ backgroundColor: profileColor }}
-          >
-            {(user.name || 'L').slice(0, 2).toUpperCase()}
-          </div>
+        <div className="lv-slide grid grid-cols-2 gap-2.5 p-3">
+          <button onClick={() => setScreen('account')} className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs">
+            <Edit3 size={19} /> Edit Info
+          </button>
+          <button onClick={onOpenSettingsTab} className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs">
+            <Settings size={19} /> Settings
+          </button>
         </div>
       </div>
     );
@@ -457,17 +348,18 @@ export const ProfileView: React.FC<Props> = ({
   // ===================== SET USERNAME SCREEN =====================
   if (screen === 'username') {
     return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col">
-        <div className="px-4 pt-6 pb-3 flex items-center justify-between border-b border-white/5">
+      <div key="username" className="lv-slide fixed inset-0 z-50 bg-black flex flex-col">
+        <style>{CSS}</style>
+        <div className={`px-4 ${SAFE} pb-3 flex items-center justify-between border-b border-white/5`}>
           <div className="flex items-center gap-3">
-            <button onClick={() => setScreen('account')} className="p-2 rounded-full hover:bg-white/10 active:scale-90 transition">
+            <button onClick={() => setScreen('account')} className="p-2 rounded-full hover:bg-white/10">
               <ArrowLeft size={21} />
             </button>
             <h2 className="text-lg font-bold">Username</h2>
           </div>
           <button
             onClick={saveUsername}
-            className="bg-white text-black text-xs font-bold px-4 py-1.5 rounded-full active:scale-95 transition"
+            className="bg-white text-black text-xs font-bold px-4 py-1.5 rounded-full"
           >
             Save
           </button>
@@ -491,12 +383,11 @@ export const ProfileView: React.FC<Props> = ({
             <br />
             Use a-z, 0-9 and underscores. Minimum length is 5 characters.
           </p>
+          <p className={`text-xs px-1 ${nameError ? 'text-red-400' : 'text-emerald-400'}`}>
+            {nameError || `linvogram.app/@${cleanName} looks good.`}
+          </p>
         </div>
-        {toast && (
-          <div className="fixed bottom-10 left-1/2 -translate-x-1/2 bg-[#23232B] text-white text-xs px-4 py-2 rounded-full">
-            {toast}
-          </div>
-        )}
+        {toastEl}
       </div>
     );
   }
@@ -504,23 +395,25 @@ export const ProfileView: React.FC<Props> = ({
   // ===================== ACCOUNT / EDIT INFO SCREEN =====================
   if (screen === 'account') {
     return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col overflow-y-auto pb-10">
-        <div className="px-4 pt-6 pb-3 flex items-center justify-between border-b border-white/5 shrink-0">
+      <div key="account" className="lv-slide fixed inset-0 z-50 bg-black flex flex-col overflow-y-auto pb-10">
+        <style>{CSS}</style>
+        <div className={`px-4 ${SAFE} pb-3 flex items-center justify-between border-b border-white/5 shrink-0`}>
           <div className="flex items-center gap-3">
-            <button onClick={() => setScreen('main')} className="p-2 rounded-full hover:bg-white/10 active:scale-90 transition">
+            <button onClick={() => setScreen('main')} className="p-2 rounded-full hover:bg-white/10">
               <ArrowLeft size={21} />
             </button>
             <h2 className="text-lg font-bold">Account</h2>
           </div>
           <button
             onClick={saveAccount}
-            className="bg-[#7C3AED] text-white text-xs font-bold px-4 py-1.5 rounded-full active:scale-95 transition"
+            className="bg-[#7C3AED] text-white text-xs font-bold px-4 py-1.5 rounded-full"
           >
             Save
           </button>
         </div>
 
         <div className="p-3.5 space-y-3">
+          {/* Name Card */}
           <div className="bg-[#141418] rounded-2xl p-4 space-y-2">
             <div className="text-xs text-[#A855F7] font-semibold">Your name</div>
             <input
@@ -531,6 +424,7 @@ export const ProfileView: React.FC<Props> = ({
             />
           </div>
 
+          {/* Bio Card */}
           <div className="bg-[#141418] rounded-2xl p-4">
             <div className="flex justify-between items-center mb-1">
               <span className="text-xs text-[#A855F7] font-semibold">Bio</span>
@@ -547,6 +441,7 @@ export const ProfileView: React.FC<Props> = ({
           </div>
           <p className="text-[11px] text-[#8E8E98] px-2 -mt-1">Everyone can see your bio.</p>
 
+          {/* Your Info Card */}
           <div className="bg-[#141418] rounded-2xl overflow-hidden divide-y divide-white/5">
             <div className="px-4 pt-3 pb-1 text-xs font-semibold text-[#A855F7]">Your Info</div>
             <div className="px-4 py-3 flex items-center gap-3.5">
@@ -560,7 +455,7 @@ export const ProfileView: React.FC<Props> = ({
             </div>
             <button
               onClick={() => setScreen('username')}
-              className="w-full px-4 py-3 flex items-center gap-3.5 text-left active:bg-white/5 transition"
+              className="w-full px-4 py-3 flex items-center gap-3.5 text-left hover:bg-white/5"
             >
               <div className="w-8 h-8 rounded-full bg-sky-500/20 text-sky-400 flex items-center justify-center">
                 <AtSign size={16} />
@@ -587,10 +482,11 @@ export const ProfileView: React.FC<Props> = ({
             </div>
           </div>
 
+          {/* Personal Channel & Chat Automation */}
           <div className="bg-[#141418] rounded-2xl overflow-hidden divide-y divide-white/5">
             <button
               onClick={onOpenPremium}
-              className="w-full px-4 py-3 flex items-center gap-3.5 text-left active:bg-white/5 transition"
+              className="w-full px-4 py-3 flex items-center gap-3.5 text-left hover:bg-white/5"
             >
               <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center">
                 <Megaphone size={16} />
@@ -600,7 +496,7 @@ export const ProfileView: React.FC<Props> = ({
             </button>
             <button
               onClick={onOpenBusiness}
-              className="w-full px-4 py-3 flex items-center gap-3.5 text-left active:bg-white/5 transition"
+              className="w-full px-4 py-3 flex items-center gap-3.5 text-left hover:bg-white/5"
             >
               <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
                 <Bot size={16} />
@@ -617,34 +513,37 @@ export const ProfileView: React.FC<Props> = ({
 
           <button
             onClick={onLogout}
-            className="w-full bg-[#141418] rounded-2xl px-4 py-3.5 flex items-center gap-3 text-red-400 font-medium text-[14.5px] active:scale-[0.99] transition"
+            className="w-full bg-[#141418] rounded-2xl px-4 py-3.5 flex items-center gap-3 text-red-400 font-medium text-[14.5px]"
           >
             <LogOut size={18} /> Log Out
           </button>
         </div>
+        {toastEl}
       </div>
     );
   }
 
   // ===================== MAIN PROFILE TAB =====================
   return (
-    <div className="flex-1 overflow-y-auto pb-28 bg-black relative">
-      <div className="px-4 pt-6 pb-2 flex items-center justify-between relative">
+    <div key="main" className="lv-slide flex-1 overflow-y-auto pb-28 bg-black relative">
+      <style>{CSS}</style>
+      {/* Top Bar */}
+      <div className="px-4 pt-[calc(env(safe-area-inset-top,0px)+14px)] pb-2 flex items-center justify-between relative">
         <button
           onClick={() => setScreen('qr')}
-          className="p-2.5 rounded-full bg-[#1A1A1F] text-white active:scale-90 transition"
+          className="p-2.5 rounded-full bg-[#1A1A1F] text-white"
         >
           <QrCode size={18} />
         </button>
         <button
           onClick={() => setShowMenu((v) => !v)}
-          className="p-2.5 rounded-full bg-[#1A1A1F] text-white active:scale-90 transition"
+          className="p-2.5 rounded-full bg-[#1A1A1F] text-white"
         >
           <MoreVertical size={18} />
         </button>
 
         {showMenu && (
-          <div className="absolute right-4 top-16 w-52 bg-[#18181D] border border-white/10 rounded-2xl py-1.5 shadow-2xl z-40 text-sm">
+          <div className="lv-zoom origin-top-right absolute right-4 top-16 w-52 bg-[#18181D] border border-white/10 rounded-2xl py-1.5 shadow-2xl z-40 text-sm">
             <button
               onClick={cycleProfileColor}
               className="w-full px-4 py-2.5 text-left hover:bg-white/5 flex items-center gap-2.5"
@@ -664,12 +563,13 @@ export const ProfileView: React.FC<Props> = ({
               onClick={copyLink}
               className="w-full px-4 py-2.5 text-left hover:bg-white/5 flex items-center gap-2.5"
             >
-              <Copy size={16} className="text-emerald-400" /> Copy link to profile
+              <Copy size={16} className="text-emerald-400" /> Copy link
             </button>
           </div>
         )}
       </div>
 
+      {/* Avatar & Name */}
       <div className="flex flex-col items-center text-center px-4">
         <button
           onClick={() => setScreen('photo')}
@@ -693,27 +593,29 @@ export const ProfileView: React.FC<Props> = ({
         <span className="text-xs text-[#A855F7] mt-0.5">online</span>
       </div>
 
+      {/* 3 Action Buttons */}
       <div className="grid grid-cols-3 gap-2.5 px-3 mt-4">
         <button
           onClick={() => setScreen('photo')}
-          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium active:scale-95 transition"
+          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
         >
           <Camera size={19} /> Set Photo
         </button>
         <button
           onClick={() => setScreen('account')}
-          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium active:scale-95 transition"
+          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
         >
           <Edit3 size={19} /> Edit Info
         </button>
         <button
           onClick={onOpenSettingsTab}
-          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium active:scale-95 transition"
+          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
         >
           <Settings size={19} /> Settings
         </button>
       </div>
 
+      {/* Info Card */}
       <div className="px-3 mt-4">
         <div className="bg-[#141418] rounded-2xl divide-y divide-white/5 overflow-hidden px-4">
           <div className="py-3">
@@ -724,7 +626,7 @@ export const ProfileView: React.FC<Props> = ({
             <div className="text-[14.5px]">{user.bio || 'No bio set'}</div>
             <div className="text-[11.5px] text-[#8E8E98]">Bio</div>
           </div>
-          <div onClick={copyLink} className="py-3 flex items-center justify-between cursor-pointer active:opacity-70 transition">
+          <div onClick={copyLink} className="py-3 flex items-center justify-between cursor-pointer">
             <div>
               <div className="text-[14.5px] text-[#C084FC]">@{user.username}</div>
               <div className="text-[11.5px] text-[#8E8E98]">Username</div>
@@ -740,24 +642,23 @@ export const ProfileView: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Posts / Archived Posts Toggle */}
       <div className="flex justify-center mt-5">
-        <div className="inline-flex bg-[#141418] rounded-full p-1">
-          <button
-            onClick={() => setSubTab('posts')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-              subTab === 'posts' ? 'bg-[#7C3AED]/30 text-[#C084FC]' : 'text-[#8E8E98]'
-            }`}
-          >
-            Posts
-          </button>
-          <button
-            onClick={() => setSubTab('archived')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition ${
-              subTab === 'archived' ? 'bg-[#7C3AED]/30 text-[#C084FC]' : 'text-[#8E8E98]'
-            }`}
-          >
-            <Archive size={12} /> Archived Posts
-          </button>
+        <div className="relative grid grid-cols-2 w-64 bg-[#141418] rounded-full p-1">
+          <span
+            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#7C3AED]/30 transition-transform duration-300"
+            style={{ transform: `translateX(${subTab === 'posts' ? 0 : 100}%)` }}
+          />
+          {(['posts', 'archived'] as const).map((id) => (
+            <button
+              key={id}
+              onClick={() => setSubTab(id)}
+              className={`relative py-1.5 text-xs font-semibold flex items-center justify-center gap-1 ${subTab === id ? 'text-[#C084FC]' : 'text-[#8E8E98]'}`}
+            >
+              {id === 'archived' && <Archive size={12} />}
+              {id === 'posts' ? 'Posts' : 'Archived Posts'}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -772,17 +673,13 @@ export const ProfileView: React.FC<Props> = ({
         </p>
         <button
           onClick={onOpenPremium}
-          className="mt-5 inline-flex items-center gap-2 bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white font-semibold text-sm px-6 py-2.5 rounded-full shadow-lg active:scale-95 transition"
+          className="mt-5 inline-flex items-center gap-2 bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white font-semibold text-sm px-6 py-2.5 rounded-full shadow-lg"
         >
           <Camera size={16} /> Add a post
         </button>
       </div>
 
-      {toast && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-[#23232B] text-white text-xs px-4 py-2 rounded-full flex items-center gap-1.5 shadow-xl z-50">
-          <Check size={14} className="text-emerald-400" /> {toast}
-        </div>
-      )}
+      {toastEl}
     </div>
   );
 };
