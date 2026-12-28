@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -82,6 +82,47 @@ export const ProfileView: React.FC<Props> = ({
   const [subTab, setSubTab] = useState<'posts' | 'archived'>('posts');
   const [showMenu, setShowMenu] = useState(false);
   const [toast, setToast] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoUploading(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('No canvas'));
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+      });
+      await updateDoc(doc(db, 'users', user.uid), { avatarUrl: dataUrl });
+      onUserUpdated({ ...user, avatarUrl: dataUrl });
+      notify('Profile photo updated!');
+    } catch {
+      notify('Could not update photo');
+    } finally {
+      setPhotoUploading(false);
+      if (e.target) e.target.value = '';
+    }
+  };
 
   // Editable fields
   const [nameInput, setNameInput] = useState(user.name);
@@ -578,8 +619,12 @@ export const ProfileView: React.FC<Props> = ({
             background: `linear-gradient(135deg, ${profileColor}, #A855F7)`
           }}
         >
-          <div className="w-full h-full rounded-full bg-[#141418] flex items-center justify-center text-3xl font-bold text-white">
-            {(user.name || 'L').slice(0, 2).toUpperCase()}
+          <div className="w-full h-full rounded-full bg-[#141418] overflow-hidden flex items-center justify-center text-3xl font-bold text-white">
+            {photo ? (
+              <img src={photo} alt={user.name} className="w-full h-full object-cover" />
+            ) : (
+              (user.name || 'L').slice(0, 2).toUpperCase()
+            )}
           </div>
         </button>
         <div className="mt-3">
@@ -595,11 +640,19 @@ export const ProfileView: React.FC<Props> = ({
 
       {/* 3 Action Buttons */}
       <div className="grid grid-cols-3 gap-2.5 px-3 mt-4">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handlePhotoSelected}
+        />
         <button
-          onClick={() => setScreen('photo')}
-          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={photoUploading}
+          className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5 disabled:opacity-50"
         >
-          <Camera size={19} /> Set Photo
+          <Camera size={19} /> {photoUploading ? 'Saving...' : 'Set Photo'}
         </button>
         <button
           onClick={() => setScreen('account')}
