@@ -49,6 +49,7 @@ import { ChatRoomView } from './components/ChatRoomView';
 import { PremiumModal } from './components/PremiumModal';
 import { AdminPanel } from './components/AdminPanel';
 import { SettingsView } from './components/SettingsView';
+import { ProfileView } from './components/ProfileView';
 import { Avatar, DisplayName } from './components/Badges';
 
 type BottomTab = 'chats' | 'contacts' | 'settings' | 'profile';
@@ -742,124 +743,17 @@ export default function App() {
 
       {/* ===================== PROFILE TAB ===================== */}
       {bottomTab === 'profile' && (
-        <div className="flex-1 overflow-y-auto pb-28 bg-black">
-          <div className="px-4 pt-6 pb-2 flex items-center justify-between">
-            <button onClick={copyInviteLink} className="p-2 rounded-full bg-[#1A1A1F]">
-              <QrCode size={18} />
-            </button>
-            <button onClick={() => setShowEditSettings(true)} className="p-2 rounded-full bg-[#1A1A1F]">
-              <MoreVertical size={18} />
-            </button>
-          </div>
-
-          <div className="flex flex-col items-center text-center px-4">
-            <div className="w-24 h-24 rounded-full p-[3px] bg-gradient-to-tr from-[#7C3AED] to-[#C084FC]">
-              <div className="w-full h-full rounded-full bg-[#181827] flex items-center justify-center text-3xl font-bold">
-                {(user.name || 'L').slice(0, 2).toUpperCase()}
-              </div>
-            </div>
-            <div className="mt-3">
-              <DisplayName
-                name={user.name}
-                isPremium={user.isPremium}
-                isVerified={user.isVerified}
-                className="text-xl"
-              />
-            </div>
-            <span className="text-xs text-[#A855F7] mt-0.5">online</span>
-          </div>
-
-          {/* 3 Action Buttons */}
-          <div className="grid grid-cols-3 gap-2.5 px-3 mt-4">
-            <button
-              onClick={() => setShowEditSettings(true)}
-              className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
-            >
-              <Camera size={19} /> Set Photo
-            </button>
-            <button
-              onClick={() => setShowEditSettings(true)}
-              className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
-            >
-              <Edit3 size={19} /> Edit Info
-            </button>
-            <button
-              onClick={() => setBottomTab('settings')}
-              className="bg-[#141418] rounded-2xl py-3 flex flex-col items-center gap-1 text-xs font-medium hover:bg-white/5"
-            >
-              <Settings size={19} /> Settings
-            </button>
-          </div>
-
-          {/* Profile Details Card */}
-          <div className="px-3 mt-4">
-            <div className="bg-[#141418] rounded-2xl divide-y divide-white/5 overflow-hidden px-4">
-              <div className="py-3">
-                <div className="text-[14.5px] font-medium">{user.email}</div>
-                <div className="text-[11.5px] text-[#8E8E98]">Email</div>
-              </div>
-              <div className="py-3">
-                <div className="text-[14.5px]">{user.bio || 'No bio set'}</div>
-                <div className="text-[11.5px] text-[#8E8E98]">Bio</div>
-              </div>
-              <div
-                onClick={copyInviteLink}
-                className="py-3 flex items-center justify-between cursor-pointer"
-              >
-                <div>
-                  <div className="text-[14.5px] text-[#C084FC]">@{user.username}</div>
-                  <div className="text-[11.5px] text-[#8E8E98]">
-                    linvogram.app/@{user.username}
-                  </div>
-                </div>
-                {copiedLink ? (
-                  <Check size={16} className="text-emerald-400" />
-                ) : (
-                  <Copy size={16} className="text-[#8E8E98]" />
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Segmented Posts Toggle */}
-          <div className="flex justify-center mt-5">
-            <div className="inline-flex bg-[#141418] rounded-full p-1">
-              <button
-                onClick={() => setProfileSubTab('posts')}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold ${
-                  profileSubTab === 'posts'
-                    ? 'bg-[#7C3AED]/30 text-[#C084FC]'
-                    : 'text-[#8E8E98]'
-                }`}
-              >
-                Posts
-              </button>
-              <button
-                onClick={() => setProfileSubTab('archived')}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 ${
-                  profileSubTab === 'archived'
-                    ? 'bg-[#7C3AED]/30 text-[#C084FC]'
-                    : 'text-[#8E8E98]'
-                }`}
-              >
-                <Archive size={12} /> Archived Posts
-              </button>
-            </div>
-          </div>
-
-          <div className="text-center px-8 mt-10">
-            <p className="text-[16px] font-bold">No posts yet...</p>
-            <p className="text-[12.5px] text-[#8E8E98] mt-1">
-              Publish photos and videos to display on your profile page
-            </p>
-            <button
-              onClick={() => setShowPremium(true)}
-              className="mt-5 inline-flex items-center gap-2 bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white font-semibold text-sm px-6 py-2.5 rounded-full shadow-lg"
-            >
-              <Camera size={16} /> Add a post
-            </button>
-          </div>
-        </div>
+        <ProfileView
+          user={user}
+          onUserUpdated={setUser}
+          onOpenSettingsTab={() => setBottomTab('settings')}
+          onOpenBusiness={() => setShowEditSettings(true)}
+          onOpenPremium={() => setShowPremium(true)}
+          onLogout={async () => {
+            await signOut(auth);
+            setUser(null);
+          }}
+        />
       )}
 
       {/* ===================== FLOATING BOTTOM PILL NAV ===================== */}
