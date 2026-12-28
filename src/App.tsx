@@ -278,11 +278,17 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen w-full bg-black text-[#F5F5FA] relative overflow-hidden">
+      <style>{`
+        @keyframes lvFade{from{opacity:0}}
+        .lv-tab{animation:lvFade .22s ease-out}
+        button{-webkit-tap-highlight-color:transparent;transition:transform .15s,background-color .2s,color .2s}
+        button:active{transform:scale(.95)}
+      `}</style>
       {/* ===================== CHATS TAB ===================== */}
       {bottomTab === 'chats' && (
         <>
           {/* Header */}
-          <div className="px-4 pt-6 pb-2 flex items-center justify-between bg-black shrink-0">
+          <div className="px-4 pt-[calc(env(safe-area-inset-top,0px)+14px)] pb-2 flex items-center justify-between bg-black shrink-0">
             <div className="flex items-center gap-2.5">
               <img
                 src="/logo.jpg"
@@ -396,7 +402,7 @@ export default function App() {
           </div>
 
           {/* Chat List */}
-          <div className="flex-1 overflow-y-auto pb-28 bg-black">
+          <div className="lv-tab flex-1 overflow-y-auto pb-28 bg-black">
             {/* Search users found */}
             {cleanSearch && contactsList.length > 0 && (
               <div className="border-b border-white/5">
@@ -536,7 +542,7 @@ export default function App() {
 
       {/* ===================== CONTACTS TAB ===================== */}
       {bottomTab === 'contacts' && (
-        <div className="flex-1 overflow-y-auto pb-28 bg-black">
+        <div className="lv-tab flex-1 overflow-y-auto pb-28 bg-black">
           <div className="px-4 pt-6 pb-3 flex items-center justify-between">
             <div className="w-9" />
             <h1 className="text-[19px] font-bold">Contacts</h1>
@@ -622,8 +628,8 @@ export default function App() {
 
       {/* ===================== SETTINGS TAB ===================== */}
       {bottomTab === 'settings' && (
-        <div className="flex-1 overflow-y-auto pb-28 bg-black">
-          <div className="px-4 pt-6 pb-2 flex items-center justify-between">
+        <div className="lv-tab flex-1 overflow-y-auto pb-28 bg-black">
+          <div className="px-4 pt-[calc(env(safe-area-inset-top,0px)+14px)] pb-2 flex items-center justify-between">
             <button
               onClick={copyInviteLink}
               className="p-2 rounded-full bg-[#1A1A1F] text-white"
@@ -757,8 +763,12 @@ export default function App() {
       )}
 
       {/* ===================== FLOATING BOTTOM PILL NAV ===================== */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm">
-        <div className="bg-[#18181D]/95 backdrop-blur-xl border border-white/10 rounded-full p-1.5 grid grid-cols-4 shadow-2xl">
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm">
+        <div className="bg-[#18181D]/95 backdrop-blur-xl border border-white/10 rounded-full p-1.5 grid grid-cols-4 shadow-2xl relative">
+          <span
+            className="absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/4)] rounded-full bg-[#7C3AED]/25 transition-transform duration-[380ms] ease-[cubic-bezier(.3,1.35,.5,1)]"
+            style={{ transform: `translateX(${['chats', 'contacts', 'settings', 'profile'].indexOf(bottomTab) * 100}%)` }}
+          />
           {([
             ['chats', 'Chats', MessageCircle],
             ['contacts', 'Contacts', UserIcon],
@@ -771,7 +781,7 @@ export default function App() {
                 key={key}
                 onClick={() => setBottomTab(key)}
                 className={`flex flex-col items-center justify-center py-1.5 rounded-full transition relative ${
-                  active ? 'bg-[#7C3AED]/25 text-[#C084FC]' : 'text-[#9A9AA6]'
+                  active ? 'text-[#C084FC]' : 'text-[#9A9AA6]'
                 }`}
               >
                 {key === 'chats' && (
